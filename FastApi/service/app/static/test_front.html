@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front de pruebas - Admin</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #f2f4f8; margin: 0; color: #222; }
+  header { background: #263859; color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  main { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  h2 { margin-top: 0; font-size: 16px; }
+  label { display: block; margin: 10px 0 4px; font-size: 13px; color: #555; }
+  input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+  button { background: #3b6cf6; color: #fff; border: 0; padding: 9px 16px; border-radius: 4px; cursor: pointer; font-size: 14px; margin-top: 12px; margin-right: 6px; }
+  button:hover { background: #2a55d0; }
+  button.sec { background: #6b7280; }
+  button.danger { background: #d64545; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
+  th { background: #f8fafc; }
+  .msg { margin-top: 10px; padding: 8px 10px; border-radius: 4px; font-size: 13px; display: none; }
+  .ok { background: #e3f7e8; color: #1b6b32; display: block; }
+  .err { background: #fde8e8; color: #9b1c1c; display: block; }
+  pre { background: #1e1e1e; color: #d4d4d4; padding: 12px; border-radius: 6px; overflow: auto; font-size: 12px; max-height: 260px; }
+  .hidden { display: none; }
+  .badge { background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Front de pruebas - Panel Admin</h1>
+  <div id="sesion" class="hidden">
+    <span id="quien"></span>
+    <button class="danger" onclick="cerrarSesion()">Cerrar sesión</button>
+  </div>
+</header>
+
+<main>
+  <!-- LOGIN -->
+  <section id="vistaLogin" class="card">
+    <h2>Iniciar sesión</h2>
+    <label>Usuario</label>
+    <input id="user" value="superadmin" autocomplete="username">
+    <label>Contraseña</label>
+    <input id="pass" type="password" value="SuperTest123" autocomplete="current-password"
+           onkeydown="if(event.key==='Enter') login()">
+    <button onclick="login()">Entrar</button>
+    <div id="loginMsg" class="msg"></div>
+  </section>
+
+  <!-- PANEL -->
+  <div id="vistaPanel" class="hidden">
+
+    <section class="card">
+      <h2>Mi perfil</h2>
+      <p id="miInfo" style="font-size:13px;color:#555;margin-top:0"></p>
+      <label>Nuevo email (cada admin solo puede editarse a sí mismo)</label>
+      <input id="miEmail" type="email">
+      <button onclick="guardarMiPerfil()">Guardar mi email</button>
+      <div id="miMsg" class="msg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Cambiar mi contraseña <span class="badge">cualquier admin</span></h2>
+      <label>Contraseña actual</label>
+      <input id="cpActual" type="password" autocomplete="current-password">
+      <label>Nueva contraseña (mín. 8)</label>
+      <input id="cpNueva" type="password" autocomplete="new-password">
+      <label>Repetir nueva contraseña</label>
+      <input id="cpRepetir" type="password" autocomplete="new-password">
+      <button onclick="cambiarMiPassword()">Cambiar contraseña</button>
+      <div id="cpMsg" class="msg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Analíticas (12 endpoints)</h2>
+      <p style="font-size:13px;color:#555;margin-top:0">
+        Cada bloque consulta un reporte. Completá los parámetros (si tiene) y tocá <b>Consultar</b>.
+      </p>
+      <button class="sec" onclick="consultarTodos()">Consultar todos los que no necesitan parámetros</button>
+      <div id="analiticas"></div>
+    </section>
+
+    <section class="card" id="cardLista">
+      <h2>SELECT - Admins <span class="badge">solo SUPERADMIN</span></h2>
+      <button onclick="listarAdmins()">Listar admins</button>
+      <label>Buscar por username</label>
+      <div style="display:flex; gap:8px">
+        <input id="buscar" placeholder="ej: admin1">
+        <button style="margin-top:0" class="sec" onclick="buscarAdmin()">Buscar</button>
+      </div>
+      <div id="admMsg" class="msg"></div>
+      <table id="tabla" class="hidden">
+        <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Rol</th><th>Activo</th><th>Creado por</th><th>Acciones</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <div id="editBox" class="hidden" style="border:1px solid #e5e7eb;border-radius:6px;padding:12px;margin-top:12px">
+        <b>Editar admin: <span id="eUser"></span></b> <span class="badge">solo SUPERADMIN</span>
+        <label>Email (vacío = no cambiar)</label>
+        <input id="eEmail" type="email">
+        <label>Nueva contraseña (vacío = no cambiar, mín. 8)</label>
+        <input id="ePass" type="password" autocomplete="new-password">
+        <label><input id="eActivo" type="checkbox" style="width:auto"> Activo</label>
+        <button onclick="guardarEdicion()">Guardar cambios</button>
+        <button class="sec" onclick="cancelarEdicion()">Cancelar</button>
+        <div id="editMsg" class="msg"></div>
+      </div>
+    </section>
+
+    <section class="card" id="cardNuevo">
+      <h2>INSERT - Nuevo admin <span class="badge">solo SUPERADMIN</span></h2>
+      <label>Username (mín. 3)</label>
+      <input id="nUser">
+      <label>Email (opcional)</label>
+      <input id="nEmail" type="email">
+      <label>Contraseña (mín. 8)</label>
+      <input id="nPass" type="password" autocomplete="new-password">
+      <button onclick="crearAdmin()">Crear admin</button>
+      <div id="newMsg" class="msg"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+  // Misma origen que la API: no hay problemas de CORS.
+  const API = "";
+  const $ = id => document.getElementById(id);
+  let token = sessionStorage.getItem("token");
+  let usuario = sessionStorage.getItem("usuario");
+
+  function msg(id, texto, ok) {
+    const el = $(id);
+    el.textContent = texto;
+    el.className = "msg " + (ok ? "ok" : "err");
+  }
+
+  function detalle(d) {
+    if (!d) return "Error desconocido";
+    if (typeof d.detail === "string") return d.detail;
+    if (Array.isArray(d.detail)) return d.detail.map(e => `${(e.loc||[]).slice(1).join(".")}: ${e.msg}`).join(" | ");
+    return JSON.stringify(d);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const res = await fetch(API + path, { ...opts, headers });
+    let data = null;
+    try { data = await res.json(); } catch (_) {}
+    if (res.status === 401 && token) { cerrarSesion("La sesión expiró, volvé a iniciar sesión."); }
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  function mostrar() {
+    const logueado = !!token;
+    $("vistaLogin").classList.toggle("hidden", logueado);
+    $("vistaPanel").classList.toggle("hidden", !logueado);
+    $("sesion").classList.toggle("hidden", !logueado);
+    if (logueado) { $("quien").textContent = "Sesión: " + usuario + "  "; cargarMiPerfil(); }
+  }
+
+  // Algunos navegadores devuelven nombres antiguos de zona horaria que la API
+  // (IANA actual) no acepta; se traducen al nombre vigente.
+  const ZONAS_ANTIGUAS = {
+    "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
+    "America/Catamarca": "America/Argentina/Catamarca",
+    "America/Cordoba": "America/Argentina/Cordoba",
+    "America/Jujuy": "America/Argentina/Jujuy",
+    "America/Mendoza": "America/Argentina/Mendoza",
+    "America/Indianapolis": "America/Indiana/Indianapolis",
+    "Asia/Calcutta": "Asia/Kolkata",
+    "Asia/Saigon": "Asia/Ho_Chi_Minh",
+    "Asia/Katmandu": "Asia/Kathmandu",
+    "Asia/Rangoon": "Asia/Yangon",
+    "Europe/Kiev": "Europe/Kyiv",
+  };
+  function zonaHoraria() {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    return ZONAS_ANTIGUAS[tz] || tz;
+  }
+
+  async function login() {
+    const r = await api("/api/admin/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: $("user").value.trim(),
+        password: $("pass").value,
+        timezone: zonaHoraria(),
+      }),
+    });
+    if (!r.ok) return msg("loginMsg", detalle(r.data), false);
+    token = r.data.access_token;
+    usuario = $("user").value.trim();
+    sessionStorage.setItem("token", token);
+    sessionStorage.setItem("usuario", usuario);
+    $("loginMsg").className = "msg";
+    mostrar();
+  }
+
+  function cerrarSesion(aviso) {
+    token = null; usuario = null; miRol = null; ultimaLista = [];
+    $("tabla").classList.add("hidden");
+    sessionStorage.clear();
+    $("pass").value = "";
+    mostrar();
+    if (typeof aviso === "string") msg("loginMsg", aviso, false);
+    else $("loginMsg").className = "msg";
+  }
+
+  // ---- Analíticas: un bloque por endpoint, generado desde esta lista ----
+  const A = "/api/admin/analytics";
+  const ENDPOINTS = [
+    { id: "total", titulo: "Total de usuarios", path: A + "/users/total", params: [] },
+    { id: "active", titulo: "Usuarios activos por período", path: A + "/users/active", params: [
+        { name: "period", label: "Período", type: "select", options: ["total", "day", "week", "month"] },
+        { name: "period_key", label: "Clave (day: 2026-09-29 | week: 2026-39 | month: 2026-09). No hace falta si es total", type: "text", placeholder: "2026-09-29" },
+    ]},
+    { id: "screen", titulo: "Tiempo en pantalla por rango de edad", path: A + "/screen-time/age-range", params: [
+        { name: "min_age", label: "Edad mínima", type: "number", value: 10 },
+        { name: "max_age", label: "Edad máxima", type: "number", value: 30 },
+    ]},
+    { id: "top5", titulo: "Top 5 apps por tiempo en pantalla", path: A + "/apps/top5", params: [] },
+    { id: "chal", titulo: "Resumen de competencias", path: A + "/challenges/summary", params: [] },
+    { id: "tsum", titulo: "Resumen de tareas por usuario", path: A + "/tasks/summary", params: [
+        { name: "status", label: "Estado", type: "select", options: ["all", "completed", "not-completed"] },
+    ]},
+    { id: "tstat", titulo: "Tareas por estado", path: A + "/tasks/by-status", params: [
+        { name: "status", label: "Estado", type: "select", options: ["all", "completed", "not-completed"] },
+    ]},
+    { id: "dev", titulo: "Usuarios por dispositivo", path: A + "/devices", params: [] },
+    { id: "reg", titulo: "Usuarios por antigüedad de registro", path: A + "/registration-period", tz: true, params: [
+        { name: "period", label: "Período", type: "select", options: ["all", "last_week", "last_month", "last_3_months", "last_year"] },
+    ]},
+    { id: "age", titulo: "Promedio de edad", path: A + "/age/average", params: [] },
+    { id: "gen", titulo: "Usuarios por género", path: A + "/gender", params: [] },
+    { id: "cty", titulo: "Usuarios por país", path: A + "/country", params: [
+        { name: "country", label: "País (opcional, ej: Argentina)", type: "text", placeholder: "vacío = todos" },
+    ]},
+  ];
+
+  function renderAnaliticas() {
+    const cont = $("analiticas");
+    cont.innerHTML = "";
+    ENDPOINTS.forEach(ep => {
+      const box = document.createElement("div");
+      box.style.cssText = "border:1px solid #e5e7eb;border-radius:6px;padding:12px;margin-top:12px";
+      let html = `<b>${ep.titulo}</b> <span class="badge">GET ${ep.path.replace(A, "…/analytics")}</span>`;
+      ep.params.forEach(p => {
+        const id = `${ep.id}__${p.name}`;
+        html += `<label>${p.label}</label>`;
+        if (p.type === "select") {
+          html += `<select id="${id}" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:4px">` +
+                  p.options.map(o => `<option>${o}</option>`).join("") + `</select>`;
+        } else {
+          html += `<input id="${id}" type="${p.type}" value="${p.value ?? ""}" placeholder="${p.placeholder ?? ""}">`;
+        }
+      });
+      html += `<br><button onclick="consultar('${ep.id}')">Consultar</button>
+               <div id="${ep.id}__msg" class="msg"></div>
+               <pre id="${ep.id}__out">(sin consultar)</pre>`;
+      box.innerHTML = html;
+      cont.appendChild(box);
+    });
+  }
+
+  async function consultar(id) {
+    const ep = ENDPOINTS.find(e => e.id === id);
+    const qs = new URLSearchParams();
+    ep.params.forEach(p => {
+      const v = $(`${ep.id}__${p.name}`).value.trim();
+      if (v !== "") qs.append(p.name, v);
+    });
+    const url = ep.path + (qs.toString() ? "?" + qs : "");
+    const r = await api(url, ep.tz ? { headers: { "X-Client-Timezone": zonaHoraria() } } : {});
+    const out = $(`${ep.id}__out`);
+    if (!r.ok) {
+      msg(`${ep.id}__msg`, `Error ${r.status}: ${detalle(r.data)}`, false);
+      out.textContent = "";
+      return;
+    }
+    $(`${ep.id}__msg`).className = "msg";
+    out.textContent = `GET ${url}\n\n` + JSON.stringify(r.data, null, 2);
+  }
+
+  async function consultarTodos() {
+    // Solo los que no requieren parámetros obligatorios (active y screen sí los requieren)
+    for (const ep of ENDPOINTS) {
+      if (!["active", "screen"].includes(ep.id)) await consultar(ep.id);
+    }
+  }
+
+  let ultimaLista = [];
+  let editando = null;
+  let miRol = null;   // rol de quien inició sesión (SUPERADMIN | Admin | null si es el admin fijo del .env)
+
+  const esSuper = () => miRol === "SUPERADMIN";
+
+  // Carga mi perfil y ajusta la pantalla según el rol
+  async function cargarMiPerfil() {
+    const r = await api("/api/admin/admins/me");
+    miRol = r.ok ? r.data.rol : null;
+    $("miInfo").textContent = r.ok
+      ? `Usuario: ${r.data.username} | Rol: ${r.data.rol} | Email: ${r.data.email || "(sin email)"}`
+      : "Cuenta fija del .env: no tiene perfil en la base de datos (no puede editar email ni contraseña).";
+    $("miEmail").disabled = !r.ok;
+    $("cardNuevo").classList.toggle("hidden", !esSuper());
+    $("cardLista").classList.toggle("hidden", !esSuper());
+    if (esSuper()) listarAdmins();
+    else { ultimaLista = []; $("tabla").classList.add("hidden"); }
+  }
+
+  async function guardarMiPerfil() {
+    const email = $("miEmail").value.trim();
+    if (!email) return msg("miMsg", "Escribí el nuevo email.", false);
+    const r = await api("/api/admin/admins/me", { method: "PATCH", body: JSON.stringify({ email }) });
+    if (!r.ok) return msg("miMsg", `Error ${r.status}: ${detalle(r.data)}`, false);
+    $("miEmail").value = "";
+    await cargarMiPerfil();
+    msg("miMsg", "Email actualizado.", true);
+  }
+
+  function pintarAdmins(lista) {
+    ultimaLista = lista;
+    const tb = $("tabla").querySelector("tbody");
+    tb.innerHTML = "";
+    lista.forEach(a => {
+      const tr = document.createElement("tr");
+      [a.admin_id, a.username, a.email || "-", a.rol, a.is_active ? "Sí" : "No", a.created_by ?? "-"]
+        .forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+      const acc = document.createElement("td");
+      // Solo el SUPERADMIN edita/elimina a otros admins; nadie toca al SUPERADMIN
+      if (!esSuper() || a.rol === "SUPERADMIN") {
+        acc.textContent = "-";
+      } else {
+        const be = document.createElement("button");
+        be.textContent = "Editar"; be.className = "sec"; be.style.marginTop = "0";
+        be.onclick = () => abrirEdicion(a.username);
+        const bd = document.createElement("button");
+        bd.textContent = "Eliminar"; bd.className = "danger"; bd.style.marginTop = "0";
+        bd.onclick = () => eliminarAdmin(a.username);
+        acc.append(be, bd);
+      }
+      tr.appendChild(acc);
+      tb.appendChild(tr);
+    });
+    $("tabla").classList.remove("hidden");
+  }
+
+  function abrirEdicion(username) {
+    const a = ultimaLista.find(x => x.username === username);
+    if (!a) return;
+    editando = username;
+    $("eUser").textContent = username;
+    $("eEmail").value = "";
+    $("eEmail").placeholder = a.email || "(sin email)";
+    $("ePass").value = "";
+    $("eActivo").checked = a.is_active;
+    $("editMsg").className = "msg";
+    $("editBox").classList.remove("hidden");
+  }
+
+  function cancelarEdicion() { editando = null; $("editBox").classList.add("hidden"); }
+
+  async function guardarEdicion() {
+    const body = { is_active: $("eActivo").checked };
+    const email = $("eEmail").value.trim();
+    const pass = $("ePass").value;
+    if (email) body.email = email;
+    if (pass) body.password = pass;
+    const r = await api("/api/admin/admins/" + encodeURIComponent(editando), { method: "PATCH", body: JSON.stringify(body) });
+    if (!r.ok) return msg("editMsg", `Error ${r.status}: ${detalle(r.data)}`, false);
+    cancelarEdicion();
+    await listarAdmins();
+    msg("admMsg", `Admin '${r.data.username}' actualizado.`, true);
+  }
+
+  async function eliminarAdmin(username) {
+    if (!confirm(`¿Eliminar al admin '${username}'? Esta acción no se puede deshacer.`)) return;
+    const r = await api("/api/admin/admins/" + encodeURIComponent(username), { method: "DELETE" });
+    if (!r.ok) return msg("admMsg", `Error ${r.status}: ${detalle(r.data)}`, false);
+    cancelarEdicion();
+    await listarAdmins();
+    msg("admMsg", `Admin '${username}' eliminado.`, true);
+  }
+
+  async function cambiarMiPassword() {
+    const actual = $("cpActual").value, nueva = $("cpNueva").value, repetir = $("cpRepetir").value;
+    if (!actual || !nueva) return msg("cpMsg", "Completá la contraseña actual y la nueva.", false);
+    if (nueva !== repetir) return msg("cpMsg", "La nueva contraseña y su repetición no coinciden.", false);
+    const r = await api("/api/admin/admins/me/password", {
+      method: "PATCH",
+      body: JSON.stringify({ current_password: actual, new_password: nueva }),
+    });
+    if (!r.ok) return msg("cpMsg", `Error ${r.status}: ${detalle(r.data)}`, false);
+    ["cpActual", "cpNueva", "cpRepetir"].forEach(id => $(id).value = "");
+    msg("cpMsg", "Contraseña actualizada. La próxima vez iniciá sesión con la nueva.", true);
+  }
+
+  async function listarAdmins() {
+    const r = await api("/api/admin/admins");
+    if (!r.ok) return msg("admMsg", `Error ${r.status}: ${detalle(r.data)}`, false);
+    $("admMsg").className = "msg";
+    pintarAdmins(r.data);
+  }
+
+  async function buscarAdmin() {
+    const u = $("buscar").value.trim();
+    if (!u) return msg("admMsg", "Escribí un username.", false);
+    const r = await api("/api/admin/admins/" + encodeURIComponent(u));
+    if (!r.ok) { $("tabla").classList.add("hidden"); return msg("admMsg", `Error ${r.status}: ${detalle(r.data)}`, false); }
+    $("admMsg").className = "msg";
+    pintarAdmins([r.data]);
+  }
+
+  async function crearAdmin() {
+    const body = { username: $("nUser").value.trim(), password: $("nPass").value };
+    const email = $("nEmail").value.trim();
+    if (email) body.email = email;
+    const r = await api("/api/admin/admins", { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) return msg("newMsg", `Error ${r.status}: ${detalle(r.data)}`, false);
+    msg("newMsg", `Admin '${r.data.username}' creado (id ${r.data.admin_id}, rol ${r.data.rol}).`, true);
+    $("nUser").value = ""; $("nEmail").value = ""; $("nPass").value = "";
+    listarAdmins();
+  }
+
+  renderAnaliticas();
+  mostrar();
+</script>
+</body>
+</html>
