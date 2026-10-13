@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Zona horaria por defecto si el cliente no envia X-Client-Timezone (research.md §2).
     default_client_timezone: str = "UTC"
 
+    # Origenes permitidos por CORS (CSV). Vacio = CORS deshabilitado; sin comodines.
+    cors_allow_origins: str = ""
+
     # Secreto compartido para el endpoint interno de invalidacion de cache,
     # llamado por el ETL tras cada corrida (FR-022, research.md §3).
     etl_cache_invalidation_secret: str

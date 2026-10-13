@@ -86,9 +86,8 @@ class AnalyticsRepository:
 
     def average_challenges_per_user(self) -> Optional[float]:
         sql = """
-            SELECT AVG(cnt) FROM (
-                SELECT COUNT(*) AS cnt FROM fact_challenges GROUP BY user_id
-            ) t
+            SELECT (SELECT COUNT(*) FROM fact_challenges)::numeric
+                   / NULLIF((SELECT COUNT(*) FROM dim_users), 0)
         """
         with get_pool().connection() as conn:
             row = conn.execute(sql).fetchone()
@@ -96,21 +95,19 @@ class AnalyticsRepository:
 
     def average_completed_challenges_per_user(self) -> Optional[float]:
         sql = """
-            SELECT AVG(cnt) FROM (
-                SELECT COUNT(*) FILTER (WHERE status = 'completed') AS cnt
-                FROM fact_challenges GROUP BY user_id
-            ) t
+            SELECT (SELECT COUNT(*) FROM fact_challenges WHERE status = 'completed')::numeric
+                   / NULLIF((SELECT COUNT(*) FROM dim_users), 0)
         """
         with get_pool().connection() as conn:
             row = conn.execute(sql).fetchone()
             return row[0]
 
     # ---------- Tasks ----------
+    # D2: el divisor es todos los usuarios de dim_users (incluye quienes no tienen tareas).
     def average_tasks_per_user(self) -> Optional[float]:
         sql = """
-            SELECT AVG(cnt) FROM (
-                SELECT COUNT(*) AS cnt FROM fact_tasks GROUP BY user_id
-            ) t
+            SELECT (SELECT COUNT(*) FROM fact_tasks)::numeric
+                   / NULLIF((SELECT COUNT(*) FROM dim_users), 0)
         """
         with get_pool().connection() as conn:
             row = conn.execute(sql).fetchone()
@@ -118,10 +115,8 @@ class AnalyticsRepository:
 
     def average_completed_tasks_per_user(self) -> Optional[float]:
         sql = """
-            SELECT AVG(cnt) FROM (
-                SELECT COUNT(*) FILTER (WHERE status = 'completed') AS cnt
-                FROM fact_tasks GROUP BY user_id
-            ) t
+            SELECT (SELECT COUNT(*) FROM fact_tasks WHERE status = 'completed')::numeric
+                   / NULLIF((SELECT COUNT(*) FROM dim_users), 0)
         """
         with get_pool().connection() as conn:
             row = conn.execute(sql).fetchone()
@@ -131,10 +126,8 @@ class AnalyticsRepository:
         """FR-009: 'no completada' = status != 'completed' (nunca un valor literal
         fijo como 'pending'), data-model.md §2 regla 2."""
         sql = """
-            SELECT AVG(cnt) FROM (
-                SELECT COUNT(*) FILTER (WHERE status != 'completed') AS cnt
-                FROM fact_tasks GROUP BY user_id
-            ) t
+            SELECT (SELECT COUNT(*) FROM fact_tasks WHERE status != 'completed')::numeric
+                   / NULLIF((SELECT COUNT(*) FROM dim_users), 0)
         """
         with get_pool().connection() as conn:
             row = conn.execute(sql).fetchone()
