@@ -63,7 +63,7 @@ def active_users(query: Annotated[ActiveUsersQuery, Query()]):
     "/screen-time/age-range",
     response_model=ScreenTimeByAgeRangeDTO,
     summary="Promedio de tiempo en pantalla por rango de edad",
-    description="Promedio de minutes_used filtrando por rango de edad libre (FR-005/019).",
+    description="Suma de minutos de apps por usuario/día, promedio de días por usuario y promedio entre usuarios con datos. Edades inclusivas.",
     responses=_UNAUTHORIZED_AND_INVALID,
 )
 def screen_time_age_range(query: Annotated[AgeRangeQuery, Query()]):
@@ -126,6 +126,18 @@ def tasks_by_status(status: Optional[str] = Query("all", pattern="^(completed|no
 )
 def users_by_device():
     return service.users_by_device()
+
+
+@router.get(
+    "/device-brands",
+    response_model=LabelsValuesResponse,
+    summary="Usuarios por marca de dispositivo",
+    description="Marca explicita deviceBrand sincronizada a dim_users.device_brand. "
+    "Incluye sin dato y porcentajes sobre todos los usuarios; no infiere marcas del modelo.",
+    responses=_UNAUTHORIZED,
+)
+def users_by_device_brand():
+    return service.users_by_device_brand()
 
 
 @router.get(

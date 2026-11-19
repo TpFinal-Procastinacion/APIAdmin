@@ -52,10 +52,16 @@ class AnalyticsRepository:
     # ---------- Screen time ----------
     def average_screen_time_by_age_range(self, min_age: int, max_age: int) -> Optional[float]:
         sql = """
-            SELECT AVG(fap.minutes_used)
-            FROM fact_app_usage fap
-            JOIN dim_users u ON u.user_id = fap.user_id
-            WHERE u.age BETWEEN %s AND %s
+            WITH daily AS (
+                SELECT fap.user_id, fap.usage_date, SUM(fap.minutes_used) AS minutes
+                FROM fact_app_usage fap
+                JOIN dim_users u ON u.user_id = fap.user_id
+                WHERE u.age BETWEEN %s AND %s
+                GROUP BY fap.user_id, fap.usage_date
+            ), per_user AS (
+                SELECT user_id, AVG(minutes) AS minutes FROM daily GROUP BY user_id
+            )
+            SELECT AVG(minutes) FROM per_user
         """
         with get_pool().connection() as conn:
             row = conn.execute(sql, (min_age, max_age)).fetchone()
@@ -157,26 +163,38 @@ class AnalyticsRepository:
             rows = conn.execute(sql).fetchall()
             return [{"device": r[0], "count": r[1]} for r in rows]
 
+    def users_by_device_brand(self):
+        sql = """
+            SELECT NULLIF(BTRIM(device_brand), '') AS brand, COUNT(*) AS cnt,
+                   ROUND(COUNT(*) * 100.0 / NULLIF((SELECT COUNT(*) FROM dim_users), 0), 2) AS pct
+            FROM dim_users
+            GROUP BY brand
+            ORDER BY cnt DESC, brand NULLS LAST
+        """
+        with get_pool().connection() as conn:
+            rows = conn.execute(sql).fetchall()
+            return [{"brand": row[0], "count": row[1], "percentage": float(row[2])} for row in rows]
+
     # ---------- Registro ----------
     def users_by_registration_period(self, since_epoch_ms: Optional[int] = None,
-                                       until_epoch_ms: Optional[int] = None):
+                                       until_epoch_ms: Optional[int] = None, timezone: str = "UTC"):
         """
         Agrupa usuarios por mes de registro (epoch ms -> 'YYYY-MM'),
         con filtro opcional de rango (última semana/mes/3 meses/año/custom
         se resuelve en el Service calculando since/until).
         """
         sql = """
-            SELECT to_char(to_timestamp(registered_at / 1000.0), 'YYYY-MM') AS bucket,
+            SELECT to_char(to_timestamp(registered_at / 1000.0) AT TIME ZONE %(timezone)s, 'YYYY-MM') AS bucket,
                    COUNT(*) AS cnt
             FROM dim_users
             WHERE registered_at IS NOT NULL
               AND (%(since)s::bigint IS NULL OR registered_at >= %(since)s::bigint)
-              AND (%(until)s::bigint IS NULL OR registered_at <= %(until)s::bigint)
+              AND (%(until)s::bigint IS NULL OR registered_at < %(until)s::bigint)
             GROUP BY bucket
             ORDER BY bucket
         """
         with get_pool().connection() as conn:
-            rows = conn.execute(sql, {"since": since_epoch_ms, "until": until_epoch_ms}).fetchall()
+            rows = conn.execute(sql, {"since": since_epoch_ms, "until": until_epoch_ms, "timezone": timezone}).fetchall()
             return [{"bucket": r[0], "count": r[1]} for r in rows]
 
     # ---------- Demográficos ----------

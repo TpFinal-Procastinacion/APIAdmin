@@ -15,6 +15,7 @@ from app.routers.admins_router import router as admins_router
 from app.routers.analytics_router import router as analytics_router
 from app.routers.auth_router import router as auth_router
 from app.routers.internal_router import router as internal_router
+from app.routers.events_router import router as events_router
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ app = FastAPI(
 app.include_router(analytics_router)
 app.include_router(auth_router)
 app.include_router(internal_router)
+app.include_router(events_router)
 app.include_router(admins_router)
 
 # FrontAdmin corre como estático (sin build tool) en otro origen/puerto durante

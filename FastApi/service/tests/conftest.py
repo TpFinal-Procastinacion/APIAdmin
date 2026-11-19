@@ -111,6 +111,9 @@ def mock_repo(monkeypatch):
     necesita sobreescribir un metodo puntual."""
     from app.repositories.analytics_repository import analytics_repository as repo
 
+    # El login consulta admins antes del fallback; estos tests no usan una BD real.
+    from app.repositories.admin_repository import admin_repository
+    monkeypatch.setattr(admin_repository, "get_auth_by_username", lambda username: None)
     monkeypatch.setattr(repo, "total_users", lambda: 100)
     monkeypatch.setattr(repo, "active_users", lambda period, period_key: 30)
     monkeypatch.setattr(repo, "active_users_total", lambda: 42)
@@ -143,7 +146,7 @@ def mock_repo(monkeypatch):
     )
     monkeypatch.setattr(
         repo, "users_by_registration_period",
-        lambda since_ms, until_ms: [{"bucket": "2026-09", "count": 5}],
+        lambda since_ms, until_ms, timezone="UTC": [{"bucket": "2026-09", "count": 5}],
     )
     monkeypatch.setattr(repo, "average_user_age", lambda: 28.0)
     monkeypatch.setattr(

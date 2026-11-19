@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS dim_users (
 -- Rol del usuario. Todo lo que viene de Firebase (ETL) es 'User'.
 -- (ADD COLUMN IF NOT EXISTS permite aplicarlo también sobre una BD ya creada)
 ALTER TABLE dim_users ADD COLUMN IF NOT EXISTS rol VARCHAR(20) NOT NULL DEFAULT 'User';
+ALTER TABLE dim_users ADD COLUMN IF NOT EXISTS device_brand VARCHAR(100);
 
 -- ====================================================================
 -- 0. admin_users — Admins del panel (login). NO vienen de Firebase: se

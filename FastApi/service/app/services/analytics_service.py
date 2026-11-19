@@ -48,7 +48,7 @@ class AnalyticsService:
         return {"active_users": value}
 
     def average_screen_time_by_age_range(self, min_age: int, max_age: int) -> dict:
-        key = f"{KEY_PREFIX}:screen-time:age:{min_age}-{max_age}"
+        key = f"{KEY_PREFIX}:screen-time:age:v2:{min_age}-{max_age}"
         value = cached(key, settings.cache_ttl_default,
                         lambda: repo.average_screen_time_by_age_range(min_age, max_age))
         return {"age_range": f"{min_age}-{max_age}", "avg_minutes": value}
@@ -104,6 +104,11 @@ class AnalyticsService:
         value = cached(key, settings.cache_ttl_slow, repo.users_by_device)
         return to_labels_values(value, "device", "count")
 
+    def users_by_device_brand(self) -> dict:
+        key = f"{KEY_PREFIX}:device-brands:v1"
+        value = cached(key, settings.cache_ttl_slow, repo.users_by_device_brand)
+        return to_labels_values(value, "brand", "count", "percentage")
+
     def users_by_registration_period(self, period: str, tz: ZoneInfo) -> dict:
         """
         period: 'last_week' | 'last_month' | 'last_3_months' | 'last_year' | 'all'
@@ -112,9 +117,9 @@ class AnalyticsService:
         """
         since_ms, until_ms = timezone_module.period_bounds_epoch_ms(period, tz)
 
-        key = f"{KEY_PREFIX}:registration-age:{period}"
+        key = f"{KEY_PREFIX}:registration-age:v2:{tz.key}:{period}:{since_ms}:{until_ms}"
         value = cached(key, settings.cache_ttl_slow,
-                        lambda: repo.users_by_registration_period(since_ms, until_ms))
+                        lambda: repo.users_by_registration_period(since_ms, until_ms, tz.key))
         return {"period": period, **to_labels_values(value, "bucket", "count")}
 
     def average_user_age(self) -> dict:
