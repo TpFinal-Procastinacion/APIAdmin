@@ -68,6 +68,14 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm -i --network none --entrypoint python "$IMAGE:$RELEASE_TAG" - <<'PY'
+          import os
+          os.environ.update(
+              ADMIN_USERNAME="smoke-admin",
+              ADMIN_PASSWORD_HASH="unused-in-isolated-test",
+              TEST_ADMIN_USER="smoke-test",
+              TEST_ADMIN_PASSWORD="unused-in-isolated-test",
+              ETL_CACHE_INVALIDATION_SECRET="unused-in-isolated-test",
+          )
           from fastapi.testclient import TestClient
           from app.main import app
           client = TestClient(app)
