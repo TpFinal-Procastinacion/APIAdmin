@@ -1,0 +1,96 @@
+name: Publicar historial de eventos para APIAdmin
+
+on:
+  push:
+    branches: [deploy/api-event-history]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/tpfinal-procastinacion/apiadmin-analytics
+      RELEASE_TAG: events-3f6f691
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Obtener la API existente y preparar la ruta de historial
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE:main"
+          base=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:main")
+          entry=$(docker run --rm --network none --entrypoint python "$base" -c \
+            'from importlib.util import find_spec; print(find_spec("app.main").origin)')
+          if [[ ! "$entry" =~ ^(/[a-zA-Z0-9_.-]+)+/app/main[.]py$ ]]; then
+            echo "::error::Ruta de la API base inesperada."
+            exit 1
+          fi
+          app_dir=${entry%/main.py}
+          context=$(mktemp -d)
+          container=$(docker create --network none "$base")
+          trap 'docker rm -f "$container" >/dev/null; rm -rf "$context"' EXIT
+          docker cp "$container:$entry" "$context/main.py"
+          python - "$context/main.py" <<'PY'
+          import ast, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          before = path.read_text()
+          if any(isinstance(node, ast.ImportFrom) and node.module == "app.routers.events_router"
+                 for node in ast.walk(ast.parse(before))):
+              raise SystemExit("The base image already registers the events router")
+          path.write_text(before.rstrip() + "\n\n"
+                          "from app.routers.events_router import router as events_router\n"
+                          "app.include_router(events_router)\n")
+          PY
+          for file in routers/events_router.py repositories/events_repository.py services/events_service.py; do
+            mkdir -p "$context/$(dirname "$file")"
+            cp "FastApi/service/app/$file" "$context/$file"
+          done
+          cat > "$context/Dockerfile" <<EOF
+          FROM $base
+          COPY main.py $app_dir/main.py
+          COPY routers/events_router.py $app_dir/routers/events_router.py
+          COPY repositories/events_repository.py $app_dir/repositories/events_repository.py
+          COPY services/events_service.py $app_dir/services/events_service.py
+          LABEL org.opencontainers.image.revision="$GITHUB_SHA"
+          EOF
+          docker build -t "$IMAGE:$RELEASE_TAG" "$context"
+      - name: Verificar muestra y autenticación de la ruta
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i --network none --entrypoint python "$IMAGE:$RELEASE_TAG" - <<'PY'
+          from fastapi.testclient import TestClient
+          from app.main import app
+          client = TestClient(app)
+          assert client.get("/health").status_code == 200
+          path = "/api/admin/analytics/events/summary?days=30"
+          assert client.get(path).status_code in (401, 403)
+          route = next(route for route in app.routes if getattr(route, "path", "") == path.split("?")[0])
+          for dependency in route.dependant.dependencies:
+              if dependency.call.__name__ == "require_admin_session":
+                  app.dependency_overrides[dependency.call] = lambda: "demo"
+                  break
+          else:
+              raise AssertionError("The route must require an admin session")
+          import app.routers.events_router as events
+          events.events_summary = lambda days, tz: {
+              "available": True, "total_events": 1, "users": 1, "groups": 1,
+              "by_type": [{"event_type": "member_joined", "count": 1}],
+              "by_day": [], "recent": [], "days": days, "timezone": tz.key,
+              "from_date": "2026-11-01", "through_date": "2026-11-21",
+          }
+          result = client.get(path, headers={"X-Client-Timezone": "America/Argentina/Buenos_Aires"})
+          assert result.status_code == 200
+          assert result.json()["by_type"][0]["event_type"] == "member_joined"
+          PY
+      - name: Publicar imagen candidata
+        run: docker push "$IMAGE:$RELEASE_TAG"
